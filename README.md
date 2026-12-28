@@ -1,5 +1,128 @@
-# WC Bank Card Controls
+# TODO: Your Name — SE Practical — WC Bank Cards
 
-Backend for viewing, locking and setting spending controls on a card. See `docs/specs/001-card-controls.md`.
+A small backend that lets a customer view, lock, unlock and set spending controls on a card. It sits in front of a Cards Management System (CMS) that is slow, sometimes never answers, and takes up to a minute to apply a change.
 
-Run `npm ci`, then `npm run check`.
+**The rule behind every decision: never tell the customer something the CMS has not confirmed.**
+
+## 1. Run it
+
+Needs Node.js 24 or newer. There is no build step.
+
+```bash
+npm ci
+npm start        # http://127.0.0.1:3000
+npm run check    # formatting, lint, types and tests
+npm test         # tests only, about a second
+```
+
+Try it from Git Bash, macOS or Linux:
+
+```bash
+curl -H "x-customer-id: cust-001" http://127.0.0.1:3000/cards/card-001
+curl -X POST -H "x-customer-id: cust-001" http://127.0.0.1:3000/cards/card-001/lock
+curl -X PUT -H "x-customer-id: cust-001" -H "content-type: application/json" \
+  -d '{"online":false,"overseas":false,"atm":true,"perTransactionLimit":2000}' \
+  http://127.0.0.1:3000/cards/card-001/controls
+```
+
+Sample data: `cust-001` owns `card-001` (active) and `card-002` (blocked by the bank). `cust-002` owns `card-003`.
+
+To see failures on demand, set `CMS_TIMEOUT_RATE=1` (the CMS never answers) or `CMS_MAX_APPLY_SECONDS=5` (changes apply sooner). See `.env.example`.
+
+### API
+
+Every request needs `x-customer-id`. Changes return `202` with `"state": "PENDING"`, or `200` with `"APPLIED"` if the card is already that way.
+
+| Request                    | Result                                                                                   |
+| -------------------------- | ---------------------------------------------------------------------------------------- |
+| `GET /cards/{id}`          | What is in force now, with accepted but not yet effective changes under `pendingChanges` |
+| `POST /cards/{id}/lock`    | Requests a lock                                                                          |
+| `POST /cards/{id}/unlock`  | Requests an unlock                                                                       |
+| `PUT /cards/{id}/controls` | Replaces all four: `online`, `overseas`, `atm`, `perTransactionLimit` (whole pesos)      |
+
+```json
+{
+  "cardId": "card-001",
+  "requested": { "status": "LOCKED" },
+  "state": "PENDING",
+  "message": "Your card is being locked. This can take up to a minute, and the card may still work until then."
+}
+```
+
+Errors look like `{ "error": { "code", "message", "requestId" } }`:
+
+| Status | Code                 | Meaning                                                            |
+| ------ | -------------------- | ------------------------------------------------------------------ |
+| 400    | `INVALID_REQUEST`    | Bad input. `details` names each field. Nothing changed             |
+| 401    | `NOT_SIGNED_IN`      | No customer ID                                                     |
+| 404    | `CARD_NOT_FOUND`     | No such card, or it belongs to someone else                        |
+| 409    | `CARD_BLOCKED`       | The bank blocked the card, so the customer cannot change it        |
+| 503    | `CARD_UNAVAILABLE`   | The CMS did not answer, so no status is shown                      |
+| 504    | `CHANGE_UNCONFIRMED` | The CMS did not answer, so the change may or may not have happened |
+
+## 2. Key decisions and trade-offs
+
+**Code layout.** `src/http` (routes) → `src/service` (ownership, ordering) → `CmsClient` interface → `src/cms` (timeout, retry, stub). A real CMS client would replace only the stub.
+
+1. **Slow CMS: wait 4 seconds, then retry once.** Normal calls take 1-3 seconds. One retry cuts unanswered calls from about 1 in 10 to about 1 in 100. _Trade-off:_ the worst case is about 8.5 seconds, or longer if another change to the same card is ahead of it.
+2. **Retrying a change is safe** because each call sends the final state ("set to LOCKED"), not a toggle.
+3. **A timed-out change is "unconfirmed", never "failed".** The CMS may have accepted it and lost only the answer. The stub simulates both cases. Viewing the card shows what really happened.
+4. **Pending is not done.** A card with a pending lock still shows `ACTIVE`, because it can still be used. _Trade-off:_ less reassuring, but true.
+5. **No cached status.** If the CMS cannot be read, the customer gets an error, not an old answer. _Trade-off:_ about 1 in 100 views fails.
+6. **Changes to one card run in order.** Otherwise a late retry of an unlock could undo a newer lock. _Trade-off:_ this works within one running instance only.
+7. **Another customer's card looks like a missing card**, so nobody can find out which card IDs exist. Ownership is checked before the CMS is called.
+8. **Card data.** No card number, expiry or CVV exists in this service. The CMS reference never reaches responses or logs, and a test checks that.
+9. **API shape.** I kept the suggested endpoints, and added `pendingChanges` to the view so the app can show both facts.
+
+**Assumptions:** an API gateway signs the customer in, sets `x-customer-id` and removes any value the caller sent. Limits are whole pesos from 1 to 500,000. Controls can be changed on a locked card. A newer change replaces a pending one.
+
+## 3. Left out, and what I would do next
+
+Left out on purpose: UI, database, real sign-in, virtual cards and installments.
+
+Next, in this order:
+
+1. A real CMS client, with contract tests against SIT.
+2. Ordering that works across several instances, using a shared lock or CMS version numbers.
+3. A permanent audit trail of who changed what. Today it is only a log line.
+4. Rate limiting, and a circuit breaker so a CMS outage fails fast.
+5. Metrics and alerts for CMS timeouts, unconfirmed changes and time spent pending.
+6. A push notification when a change is applied, or never is.
+
+## 4. Questions before production
+
+For the Product Owner:
+
+1. If a stolen card is used while its lock is pending, who carries the loss, and what should we tell the customer?
+2. Should unlocking, or raising a limit, need an extra step such as an OTP?
+3. What are the real minimum and maximum limits? Do they differ for credit and debit cards? Is "no limit" allowed?
+4. Which transactions should a lock not stop, such as subscriptions, refunds or installments?
+5. How does a peso limit apply to purchases in other currencies?
+
+For the Tech Lead:
+
+1. Can a request that timed out still be carried out later? Does the CMS accept a request ID or version number?
+2. What happens when a second change arrives while one is pending?
+3. Can a change stay `PENDING` for over 60 seconds, or be rejected after it was accepted?
+4. Does the Cards Tribe, or any other channel, change the same cards or use these endpoints?
+5. Who owns performance and security testing?
+
+## 5. AI usage
+
+**Tool:** Claude Code (Claude Opus 5.6).
+
+**What it generated:** the plan, code, tests and first draft of this README, from the exam brief. I approved the stack, scope and assumptions before any code was written.
+
+**How the output was checked:**
+
+- Tests were written before the code for each feature and seen to fail first.
+- 12 important behaviors were broken on purpose, one at a time, such as removing the ownership check or the ordering of changes. The tests caught all 12.
+- The running service was called over HTTP with a normal CMS, one that never answers, and the default settings.
+
+**Example:** the newest TypeScript is 7.1, but the lint plugin supports only versions below 6.1. Checking the published version ranges before installing caught this, so TypeScript is pinned to 6.0 and type-aware linting works.
+
+**What I changed, rejected or verified myself:** TODO
+
+## 6. How I would operate on this squad
+
+TODO
