@@ -73,17 +73,23 @@ describe('access', () => {
   );
 
   const change = { method: 'POST', url: '/cards/card-1/lock' } as const;
-  const controls = { method: 'PUT', url: '/cards/card-1/controls', payload: CONTROLS } as const;
+  const controls = {
+    method: 'PUT',
+    url: '/cards/card-1/controls',
+    payload: { ...CONTROLS, basedOn: CONTROLS },
+  } as const;
 
   it.each([
-    ['view', { url: '/cards/card-1' }, 200, 503],
-    ['lock', change, 202, 504],
-    ['controls', controls, 200, 504],
+    ['view', { url: '/cards/card-1' }, 200, 503, 0],
+    ['lock', change, 202, 504, 0],
+    ['controls that were not sent', controls, 200, 503, 0],
+    ['controls that were not confirmed', controls, 200, 504, 1],
   ])(
     'keeps the CMS reference out of responses and logs for %s, on success and failure',
-    async (_name, options, okStatus, failedStatus) => {
+    async (_name, options, okStatus, failedStatus, callsBeforeSilence) => {
       const { request, faults, logs } = createTestApp();
       const ok = await request(options);
+      if (callsBeforeSilence) faults.push('NONE');
       faults.push('REQUEST_LOST', 'REQUEST_LOST');
       const failed = await request(options);
 

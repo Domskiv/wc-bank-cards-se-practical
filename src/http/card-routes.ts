@@ -59,9 +59,14 @@ export function registerCardRoutes(app: FastifyInstance, service: CardService): 
   });
 
   app.put<CardParams>('/cards/:cardId/controls', async (request, reply) => {
-    const controls = parseControls(request.body);
+    const { controls, basedOn } = parseControls(request.body);
     logRequested(request, { controls });
-    const state = await service.setControls(request.customerId, request.params.cardId, controls);
+    const state = await service.setControls(
+      request.customerId,
+      request.params.cardId,
+      controls,
+      basedOn,
+    );
     return sendChange(request, reply, { controls }, state, CONTROLS_MESSAGES[state]);
   });
 

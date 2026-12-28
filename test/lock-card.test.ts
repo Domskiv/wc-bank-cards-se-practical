@@ -106,9 +106,9 @@ describe('lock and unlock', () => {
     const slowControls = send({
       method: 'PUT',
       url: '/cards/card-1/controls',
-      payload: { ...CONTROLS, online: false },
+      payload: { ...CONTROLS, online: false, basedOn: CONTROLS },
     });
-    await vi.waitFor(() => expect(calls.setControls).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(calls.getCard).toHaveBeenCalledTimes(1));
     const urgentLock = send(lock);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(calls.setStatus).toHaveBeenCalledTimes(1);

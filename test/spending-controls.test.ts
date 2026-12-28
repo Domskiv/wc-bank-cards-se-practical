@@ -4,7 +4,9 @@ import { CONTROLS, createTestApp } from './test-app.ts';
 
 const NEW_CONTROLS = { online: false, overseas: true, atm: false, perTransactionLimit: 1_500 };
 
-function put(payload: object, cardId = 'card-1') {
+/** `basedOn` is what the customer's screen showed when they made the change. */
+function put(controls: object, { cardId = 'card-1', basedOn = CONTROLS } = {}) {
+  const payload = { ...controls, basedOn };
   return { method: 'PUT', url: `/cards/${cardId}/controls`, payload } as const;
 }
 
@@ -47,12 +49,91 @@ describe('PUT /cards/:cardId/controls', () => {
 
   it('does not claim to know the outcome when the CMS never answers', async () => {
     const { request, faults, logs } = createTestApp();
-    faults.push('RESPONSE_LOST', 'RESPONSE_LOST');
+    faults.push('NONE', 'RESPONSE_LOST', 'RESPONSE_LOST');
     const response = await request(put(NEW_CONTROLS));
     expect(response.statusCode).toBe(504);
     expect(response.json()).toMatchObject({ error: { code: 'CHANGE_UNCONFIRMED' } });
     // Support can still see what the customer asked for.
     expect(logs.join('')).toContain(JSON.stringify({ controls: NEW_CONTROLS }));
+  });
+
+  it('refuses a change made from an old screen instead of undoing an earlier change', async () => {
+    const { request, calls } = createTestApp();
+    const onlineOff = { ...CONTROLS, online: false };
+    await request(put(onlineOff));
+
+    // This screen still shows online payments as on, so saving it would switch them back on.
+    const fromOldScreen = { ...CONTROLS, atm: false };
+    for (const wait of [0, 60_000]) {
+      await vi.advanceTimersByTimeAsync(wait);
+      const refused = await request(put(fromOldScreen));
+      expect(refused.statusCode).toBe(409);
+      expect(refused.json()).toMatchObject({
+        error: {
+          code: 'CONTROLS_CHANGED',
+          message:
+            'Your spending controls have changed since you opened them. Nothing was changed just now, so please check them and try again.',
+        },
+      });
+    }
+    expect(calls.setControls).toHaveBeenCalledTimes(1);
+
+    const bothOff = { ...onlineOff, atm: false };
+    expect((await request(put(bothOff, { basedOn: onlineOff }))).statusCode).toBe(202);
+  });
+
+  it('accepts only one of two changes sent at the same time from the same screen', async () => {
+    const { request, calls } = createTestApp();
+    const responses = await Promise.all([
+      request(put({ ...CONTROLS, online: false })),
+      request(put({ ...CONTROLS, atm: false })),
+    ]);
+    expect(responses.map((response) => response.statusCode).sort()).toEqual([202, 409]);
+    expect(calls.setControls).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets a customer repeat a change that was accepted without an answer', async () => {
+    const { request, faults } = createTestApp();
+    faults.push('NONE', 'RESPONSE_LOST', 'RESPONSE_LOST');
+    expect((await request(put(NEW_CONTROLS))).statusCode).toBe(504);
+    expect((await request(put(NEW_CONTROLS))).statusCode).toBe(202);
+  });
+
+  it('sends nothing, and says so, when the current controls cannot be read', async () => {
+    const { request, faults, calls } = createTestApp();
+    faults.push('REQUEST_LOST', 'REQUEST_LOST');
+    const response = await request(put(NEW_CONTROLS));
+    expect(response.statusCode).toBe(503);
+    expect(response.json()).toMatchObject({
+      error: {
+        code: 'CHANGE_NOT_SENT',
+        message:
+          "We couldn't check your current spending controls, so nothing was changed. Please try again in a moment.",
+      },
+    });
+    expect(calls.setControls).not.toHaveBeenCalled();
+  });
+
+  it('says so when the controls are already set that way', async () => {
+    const { request } = createTestApp();
+    const response = await request(put(CONTROLS));
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      state: 'APPLIED',
+      message: 'Your spending controls are up to date.',
+    });
+  });
+
+  it('requires the controls the change is based on, but does not judge a limit set by the bank', async () => {
+    const { request, calls } = createTestApp();
+    const missing = await request({ ...put(NEW_CONTROLS), payload: NEW_CONTROLS });
+    expect(missing.statusCode).toBe(400);
+    expect(missing.json()).toMatchObject({ error: { details: [{ field: 'basedOn' }] } });
+    expect(calls.getCard).not.toHaveBeenCalled();
+
+    const aboveOurMaximum = { ...CONTROLS, perTransactionLimit: MAX_LIMIT_PESOS + 1 };
+    const response = await request(put(NEW_CONTROLS, { basedOn: aboveOurMaximum }));
+    expect(response.json()).toMatchObject({ error: { code: 'CONTROLS_CHANGED' } });
   });
 
   it.each([
@@ -99,7 +180,9 @@ describe('PUT /cards/:cardId/controls', () => {
 
   it("refuses to change another customer's card or a blocked card", async () => {
     const { request } = createTestApp();
-    expect((await request(put(NEW_CONTROLS, 'card-2'))).statusCode).toBe(404);
-    expect((await request(put(NEW_CONTROLS, 'card-3'))).statusCode).toBe(409);
+    expect((await request(put(NEW_CONTROLS, { cardId: 'card-2' }))).statusCode).toBe(404);
+    const blocked = await request(put(NEW_CONTROLS, { cardId: 'card-3' }));
+    expect(blocked.statusCode).toBe(409);
+    expect(blocked.json()).toMatchObject({ error: { code: 'CARD_BLOCKED' } });
   });
 });

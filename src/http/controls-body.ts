@@ -10,21 +10,32 @@ import { InvalidRequestError, type FieldProblem } from './errors.ts';
 const toggle = z.boolean({ error: 'Must be true or false.' });
 const limitMessage = `Must be a whole number of pesos from ${MIN_LIMIT_PESOS} to ${MAX_LIMIT_PESOS}.`;
 
+const toggles = { online: toggle, overseas: toggle, atm: toggle };
+
 // Every field is required and extras are rejected: PUT replaces all the controls, so a forgotten
 // or misspelled field must not silently change (or fail to change) something.
 const controlsBody = z.strictObject({
-  online: toggle,
-  overseas: toggle,
-  atm: toggle,
+  ...toggles,
   perTransactionLimit: z
     .number({ error: limitMessage })
     .refine(isValidLimit, { error: limitMessage }),
+  // Only compared with the CMS, so a limit the bank set outside our own range is allowed here.
+  basedOn: z.strictObject(
+    { ...toggles, perTransactionLimit: z.number({ error: 'Must be a number.' }) },
+    { error: 'Must be the four controls this change is based on.' },
+  ),
 });
 
-export function parseControls(body: unknown): SpendingControls {
+export interface ControlsChange {
+  controls: SpendingControls;
+  basedOn: SpendingControls;
+}
+
+export function parseControls(body: unknown): ControlsChange {
   const result = controlsBody.safeParse(body);
-  if (result.success) return result.data;
-  throw new InvalidRequestError(result.error.issues.flatMap(toFieldProblems));
+  if (!result.success) throw new InvalidRequestError(result.error.issues.flatMap(toFieldProblems));
+  const { basedOn, ...controls } = result.data;
+  return { controls, basedOn };
 }
 
 function toFieldProblems(issue: z.core.$ZodIssue): FieldProblem[] {

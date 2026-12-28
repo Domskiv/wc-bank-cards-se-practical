@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type {
   CardSnapshot,
   ChangeState,
@@ -34,11 +35,32 @@ export function createCardService(directory: CardDirectory, cms: CmsClient) {
       try {
         return await send(cmsRef);
       } catch (cause) {
+        if (cause instanceof CardError) throw cause;
         if (cause instanceof CmsCardBlockedError) throw new CardError('CARD_BLOCKED', cause);
         // Any other failure leaves the outcome unknown, so it must not be reported as "failed".
         throw new CardError('CHANGE_UNCONFIRMED', cause);
       }
     });
+  }
+
+  /**
+   * A controls change replaces all four settings, so one made from an old screen would quietly undo
+   * someone's newer change. Another channel could still change the card between this check and our
+   * own change; only version numbers in the CMS could prevent that.
+   */
+  async function refuseIfOutdated(
+    cmsRef: string,
+    requested: SpendingControls,
+    basedOn: SpendingControls,
+  ): Promise<void> {
+    const card = await cms.getCard(cmsRef).catch((cause: unknown) => {
+      throw new CardError('CHANGE_NOT_SENT', cause);
+    });
+    const latest = card.pending.controls ?? card.controls;
+    // Asking for what is already set is harmless, and lets a customer repeat an unconfirmed change.
+    if (!isDeepStrictEqual(latest, basedOn) && !isDeepStrictEqual(latest, requested)) {
+      throw new CardError('CONTROLS_CHANGED');
+    }
   }
 
   return {
@@ -56,10 +78,17 @@ export function createCardService(directory: CardDirectory, cms: CmsClient) {
       return changeCard(customerId, cardId, 'status', (cmsRef) => cms.setStatus(cmsRef, status));
     },
 
-    setControls(customerId: string, cardId: string, controls: SpendingControls) {
-      return changeCard(customerId, cardId, 'controls', (cmsRef) =>
-        cms.setControls(cmsRef, controls),
-      );
+    /** `basedOn` is the controls the customer was looking at when they made the change. */
+    setControls(
+      customerId: string,
+      cardId: string,
+      controls: SpendingControls,
+      basedOn: SpendingControls,
+    ) {
+      return changeCard(customerId, cardId, 'controls', async (cmsRef) => {
+        await refuseIfOutdated(cmsRef, controls, basedOn);
+        return cms.setControls(cmsRef, controls);
+      });
     },
   };
 }

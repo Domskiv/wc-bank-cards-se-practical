@@ -3,6 +3,10 @@ export type CardErrorCode =
   | 'CARD_NOT_FOUND'
   | 'CARD_UNAVAILABLE'
   | 'CARD_BLOCKED'
+  /** The controls are no longer what the customer was looking at, so nothing was sent. */
+  | 'CONTROLS_CHANGED'
+  /** The current controls could not be read, so nothing was sent. */
+  | 'CHANGE_NOT_SENT'
   /** The CMS gave no usable answer, so the change may or may not have happened. */
   | 'CHANGE_UNCONFIRMED';
 

@@ -10,9 +10,14 @@ function cmsWhere(setStatus: CmsClient['setStatus']): CmsClient {
 
 describe('CMS timeout and retry', () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   it('retries once with the same request when the first call gets no answer', async () => {
+    // No random pause, so the test sees exactly when the timeout ends.
+    vi.spyOn(Math, 'random').mockReturnValue(0);
     const setStatus = vi
       .fn<CmsClient['setStatus']>()
       .mockReturnValueOnce(NEVER)
@@ -21,7 +26,8 @@ describe('CMS timeout and retry', () => {
 
     await vi.advanceTimersByTimeAsync(3_999);
     expect(setStatus).toHaveBeenCalledTimes(1);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(setStatus).toHaveBeenCalledTimes(2);
 
     await expect(result).resolves.toBe('PENDING');
     expect(setStatus.mock.calls).toEqual([

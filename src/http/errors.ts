@@ -29,6 +29,16 @@ const CARD_ERRORS: Record<CardErrorCode, { status: number; message: string }> = 
     status: 409,
     message: 'The bank has blocked this card, so it can only be changed by contacting us.',
   },
+  CONTROLS_CHANGED: {
+    status: 409,
+    message:
+      'Your spending controls have changed since you opened them. Nothing was changed just now, so please check them and try again.',
+  },
+  CHANGE_NOT_SENT: {
+    status: 503,
+    message:
+      "We couldn't check your current spending controls, so nothing was changed. Please try again in a moment.",
+  },
   CHANGE_UNCONFIRMED: {
     status: 504,
     message:
