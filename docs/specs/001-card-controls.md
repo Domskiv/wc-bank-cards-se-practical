@@ -1,6 +1,6 @@
 # 001: Card lock/unlock and spending controls
 
-Status: building
+Status: shipped
 Branch: feat/001-card-controls
 Areas: architecture, backend, security
 
