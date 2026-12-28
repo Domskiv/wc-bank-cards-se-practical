@@ -1,4 +1,9 @@
-import type { CardSnapshot, ChangeState, CustomerCardStatus } from '../domain/card.ts';
+import type {
+  CardSnapshot,
+  ChangeState,
+  CustomerCardStatus,
+  SpendingControls,
+} from '../domain/card.ts';
 import type { CardDirectory, CardOwnership } from './card-directory.ts';
 import { CmsCardBlockedError, type CmsClient } from './cms-client.ts';
 import { CardError } from './errors.ts';
@@ -46,6 +51,10 @@ export function createCardService(directory: CardDirectory, cms: CmsClient) {
 
     setStatus(customerId: string, cardId: string, status: CustomerCardStatus) {
       return changeCard(customerId, cardId, (cmsRef) => cms.setStatus(cmsRef, status));
+    },
+
+    setControls(customerId: string, cardId: string, controls: SpendingControls) {
+      return changeCard(customerId, cardId, (cmsRef) => cms.setControls(cmsRef, controls));
     },
   };
 }

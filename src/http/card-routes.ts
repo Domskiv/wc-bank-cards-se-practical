@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ChangeState, CustomerCardStatus, SpendingControls } from '../domain/card.ts';
 import type { CardService } from '../service/card-service.ts';
+import { parseControls } from './controls-body.ts';
 
 interface CardParams {
   Params: { cardId: string };
@@ -20,6 +21,12 @@ const STATUS_MESSAGES: Record<CustomerCardStatus, Record<ChangeState, string>> =
       'Your card is being unlocked. This can take up to a minute, and payments may be declined until then.',
     APPLIED: 'Your card is unlocked.',
   },
+};
+
+const CONTROLS_MESSAGES: Record<ChangeState, string> = {
+  PENDING:
+    'Your spending controls are being updated. This can take up to a minute, and the old ones apply until then.',
+  APPLIED: 'Your spending controls are up to date.',
 };
 
 export function registerCardRoutes(app: FastifyInstance, service: CardService): void {
@@ -42,6 +49,12 @@ export function registerCardRoutes(app: FastifyInstance, service: CardService): 
   app.post<CardParams>('/cards/:cardId/unlock', (request, reply) =>
     setStatus(request, reply, 'ACTIVE'),
   );
+
+  app.put<CardParams>('/cards/:cardId/controls', async (request, reply) => {
+    const controls = parseControls(request.body);
+    const state = await service.setControls(request.customerId, request.params.cardId, controls);
+    return sendChange(request, reply, { controls }, state, CONTROLS_MESSAGES[state]);
+  });
 
   async function setStatus(
     request: FastifyRequest<CardParams>,
