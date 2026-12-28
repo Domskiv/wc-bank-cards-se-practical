@@ -112,7 +112,7 @@ For the Tech Lead:
 
 ## 5. AI usage
 
-**Tool:** Claude Code (Claude Opus 5.6).
+**Tools:** Claude Code (Claude Opus 5.6), guided by devflow, my personal Claude Code plugin. It requires an approved spec before code, tests first, an independent review against the spec, and my approval before anything is pushed.
 
 **What it generated:** the plan, code, tests and first draft of this README, from the exam brief. I approved the stack, scope and assumptions before any code was written.
 
