@@ -23,12 +23,14 @@ export function createCardService(directory: CardDirectory, cms: CmsClient) {
   async function changeCard(
     customerId: string,
     cardId: string,
+    setting: 'status' | 'controls',
     send: (cmsRef: string) => Promise<ChangeState>,
   ): Promise<ChangeState> {
     const { cmsRef } = await findCard(customerId, cardId);
     // In order, because a late retry of an unlock must never undo a lock made after it. This cannot
     // stop a CMS that carries out a request after our timeout; that needs version numbers in the CMS.
-    return inOrder(cardId, async () => {
+    // Lock and unlock share a line. Controls have their own, so a slow one never delays a lock.
+    return inOrder(`${cardId}:${setting}`, async () => {
       try {
         return await send(cmsRef);
       } catch (cause) {
@@ -51,11 +53,13 @@ export function createCardService(directory: CardDirectory, cms: CmsClient) {
     },
 
     setStatus(customerId: string, cardId: string, status: CustomerCardStatus) {
-      return changeCard(customerId, cardId, (cmsRef) => cms.setStatus(cmsRef, status));
+      return changeCard(customerId, cardId, 'status', (cmsRef) => cms.setStatus(cmsRef, status));
     },
 
     setControls(customerId: string, cardId: string, controls: SpendingControls) {
-      return changeCard(customerId, cardId, (cmsRef) => cms.setControls(cmsRef, controls));
+      return changeCard(customerId, cardId, 'controls', (cmsRef) =>
+        cms.setControls(cmsRef, controls),
+      );
     },
   };
 }

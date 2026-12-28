@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestApp } from './test-app.ts';
+import { CONTROLS, createTestApp } from './test-app.ts';
 
 const lock = { method: 'POST', url: '/cards/card-1/lock' } as const;
 const unlock = { method: 'POST', url: '/cards/card-1/unlock' } as const;
@@ -41,7 +41,12 @@ describe('lock and unlock', () => {
 
     const unlocked = await request(unlock);
     expect(unlocked.statusCode).toBe(202);
-    expect(unlocked.json()).toMatchObject({ requested: { status: 'ACTIVE' }, state: 'PENDING' });
+    expect(unlocked.json()).toMatchObject({
+      requested: { status: 'ACTIVE' },
+      state: 'PENDING',
+      message:
+        'Your card is being unlocked. This can take up to a minute, and payments may be declined until then.',
+    });
     expect((await request(view)).json()).toMatchObject({ status: 'LOCKED' });
   });
 
@@ -92,6 +97,25 @@ describe('lock and unlock', () => {
     expect((await newerLock).statusCode).toBe(202);
     await vi.advanceTimersByTimeAsync(60_000);
     expect((await request(view)).json()).toMatchObject({ status: 'LOCKED' });
+  });
+
+  it('does not make a lock wait behind a slow spending controls change', async () => {
+    const { send, faults, calls } = createTestApp();
+    faults.push('REQUEST_LOST');
+
+    const slowControls = send({
+      method: 'PUT',
+      url: '/cards/card-1/controls',
+      payload: { ...CONTROLS, online: false },
+    });
+    await vi.waitFor(() => expect(calls.setControls).toHaveBeenCalledTimes(1));
+    const urgentLock = send(lock);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(calls.setStatus).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await urgentLock).statusCode).toBe(202);
+    expect((await slowControls).statusCode).toBe(202);
   });
 
   it('still handles the next change after an earlier one failed', async () => {
