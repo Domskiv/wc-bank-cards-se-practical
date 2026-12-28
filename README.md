@@ -1,4 +1,4 @@
-# TODO: Your Name — SE Practical — WC Bank Cards
+# Dominic Alwin Velasquez — SE Practical — WC Bank Cards
 
 A small backend that lets a customer view, lock, unlock and set spending controls on a card. It sits in front of a Cards Management System (CMS) that is slow, sometimes never answers, and takes up to a minute to apply a change.
 
@@ -137,4 +137,10 @@ For the Tech Lead:
 
 ## 6. How I would operate on this squad
 
-TODO
+**Getting productive in a shared codebase.** I start by setting the app up and going through every Cards flow myself, so I know what customers already rely on. Then I find out which screens and APIs the Cards Tribe also uses, and who to ask. My first change would be small and reviewed by them. I would tell them before changing anything shared, because we ship on the same release train.
+
+**When a story is unclear and the Product Owner is slow to reply.** First I check whether the answer is already in the story, the code or with the Tech Lead. If only the Product Owner can decide, I send one specific question with the option I recommend, and work on the parts that do not depend on it. If the choice is small and easy to change, I write down my assumption and continue, as I did with the maximum limit here. If it affects money, security or what we tell the customer, I do not release a guess. I raise it with the Project Manager early, so the delay is visible.
+
+**Working with the Quality Engineers.** I talk to them before I write code, not only when a feature is ready, because they know the app well. We agree on what "done" means and on the failure cases, such as a timeout or a second tap while a change is pending. I would share a CMS stub like this one, so they can force those failures without waiting for the shared SIT environment or for test cards, which take 3-5 working days. I automate the checks we agree on, and explain any behavior that is unclear.
+
+**If the Product Owner wants the status to always update instantly.** I would say no to showing "Locked" instantly, and explain why: until the CMS applies the lock, the card can still be used. When I tested this, a payment went through while the lock was pending. What we can do is respond as soon as the customer taps, with "Locking your card", refresh the status until the CMS confirms it, and send a notification when it is done. I would also ask the bank whether the CMS vendor can apply locks faster, because that is the real fix.
