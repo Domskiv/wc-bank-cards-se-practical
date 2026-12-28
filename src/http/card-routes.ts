@@ -42,16 +42,25 @@ export function registerCardRoutes(app: FastifyInstance, service: CardService): 
     };
   });
 
-  app.post<CardParams>('/cards/:cardId/lock', (request, reply) =>
-    setStatus(request, reply, 'LOCKED'),
-  );
-
-  app.post<CardParams>('/cards/:cardId/unlock', (request, reply) =>
-    setStatus(request, reply, 'ACTIVE'),
-  );
+  // Separate scope, so ignoring the body applies to these two routes only. They need no body, and
+  // a header that some HTTP clients always add must not stop a customer from locking a card.
+  app.register((bodyless, _options, done) => {
+    bodyless.removeAllContentTypeParsers();
+    bodyless.addContentTypeParser('*', { parseAs: 'string' }, (_request, _body, parsed) =>
+      parsed(null, undefined),
+    );
+    bodyless.post<CardParams>('/cards/:cardId/lock', (request, reply) =>
+      setStatus(request, reply, 'LOCKED'),
+    );
+    bodyless.post<CardParams>('/cards/:cardId/unlock', (request, reply) =>
+      setStatus(request, reply, 'ACTIVE'),
+    );
+    done();
+  });
 
   app.put<CardParams>('/cards/:cardId/controls', async (request, reply) => {
     const controls = parseControls(request.body);
+    logRequested(request, { controls });
     const state = await service.setControls(request.customerId, request.params.cardId, controls);
     return sendChange(request, reply, { controls }, state, CONTROLS_MESSAGES[state]);
   });
@@ -61,9 +70,16 @@ export function registerCardRoutes(app: FastifyInstance, service: CardService): 
     reply: FastifyReply,
     status: CustomerCardStatus,
   ) {
+    logRequested(request, { status });
     const state = await service.setStatus(request.customerId, request.params.cardId, status);
     return sendChange(request, reply, { status }, state, STATUS_MESSAGES[status][state]);
   }
+}
+
+// Logged before the CMS is called, so support can see what was asked for even if no answer comes.
+function logRequested(request: FastifyRequest<CardParams>, requested: RequestedChange): void {
+  const { cardId } = request.params;
+  request.log.info({ customerId: request.customerId, cardId, requested }, 'card change requested');
 }
 
 function sendChange(
@@ -74,6 +90,6 @@ function sendChange(
   message: string,
 ) {
   const { cardId } = request.params;
-  request.log.info({ customerId: request.customerId, cardId, requested, state }, 'card change');
+  request.log.info({ customerId: request.customerId, cardId, state }, 'card change accepted');
   return reply.code(state === 'APPLIED' ? 200 : 202).send({ cardId, requested, state, message });
 }

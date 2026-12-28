@@ -45,6 +45,15 @@ describe('lock and unlock', () => {
     expect((await request(view)).json()).toMatchObject({ status: 'LOCKED' });
   });
 
+  it.each(['application/json', 'application/x-www-form-urlencoded'])(
+    'locks the card even if the client adds a %s header with no body',
+    async (contentType) => {
+      const { request } = createTestApp();
+      const response = await request({ ...lock, headers: { 'content-type': contentType } });
+      expect(response.statusCode).toBe(202);
+    },
+  );
+
   it('recovers when the CMS accepted the lock but its answer was lost', async () => {
     const { request, faults, calls } = createTestApp();
     faults.push('RESPONSE_LOST');

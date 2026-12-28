@@ -11,7 +11,7 @@ Customers need to lock a misplaced card and limit how a card can be used. The ba
 ## Acceptance criteria
 
 - **AC1**: When a customer views their own card, they get the status and controls in force now, with any accepted but not yet effective change listed separately.
-- **AC2**: When a customer locks or unlocks a card, the response is `202` with state `PENDING`, and the message says the old state still applies for up to a minute. If the card is already in that state, the response is `200` with `APPLIED`.
+- **AC2**: When a customer locks or unlocks a card, the response is `202` with state `PENDING`, and the message says the old state still applies for up to a minute. If the card is already in that state and nothing is pending, the response is `200` with `APPLIED`.
 - **AC3**: When a customer sends all four controls, the change is accepted in the same way. A missing, unknown, mistyped, fractional or out-of-range field gets `400` naming the field, and nothing reaches the CMS.
 - **AC4**: When a CMS call gets no answer within 4 seconds, it is retried once.
 - **AC5**: When a view still fails, the response is `503` and contains no status or controls.
@@ -52,6 +52,9 @@ Decisions:
 - [x] 2. View card with ownership (AC1, AC5, AC8, AC9)
 - [x] 3. Lock and unlock (AC2, AC6, AC7, AC10)
 - [x] 4. Spending controls (AC3)
-- [ ] 5. README, and a check of the running service against the brief
+- [x] 5. README, and a check of the running service against the brief
 
 ## Notes
+
+- Added after review: lock and unlock ignore any request body, because some HTTP clients always send a `Content-Type` header.
+- Added after review: every change is logged before the CMS is called, so an unconfirmed change can be investigated.

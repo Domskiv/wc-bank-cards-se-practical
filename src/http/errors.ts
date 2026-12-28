@@ -56,12 +56,17 @@ export function registerErrorHandling(app: FastifyInstance): void {
     }
     // Fastify's own rejections, such as malformed JSON or an oversized body.
     if ('statusCode' in error && error.statusCode && error.statusCode < 500) {
-      const message = "We couldn't read that request. Nothing was changed.";
-      return sendError(request, reply, error.statusCode, 'INVALID_REQUEST', message);
+      return sendUnreadable(error.statusCode, request, reply);
     }
     request.log.error({ err: error }, 'unexpected error');
     return sendError(request, reply, 500, 'INTERNAL_ERROR', 'Something went wrong on our side.');
   });
+}
+
+/** Also used for addresses Fastify rejects before the error handler above can run. */
+export function sendUnreadable(status: number, request: FastifyRequest, reply: FastifyReply) {
+  const message = "We couldn't read that request. Nothing was changed.";
+  return sendError(request, reply, status, 'INVALID_REQUEST', message);
 }
 
 function logCardError(error: CardError, request: FastifyRequest): void {

@@ -46,11 +46,13 @@ describe('PUT /cards/:cardId/controls', () => {
   });
 
   it('does not claim to know the outcome when the CMS never answers', async () => {
-    const { request, faults } = createTestApp();
+    const { request, faults, logs } = createTestApp();
     faults.push('RESPONSE_LOST', 'RESPONSE_LOST');
     const response = await request(put(NEW_CONTROLS));
     expect(response.statusCode).toBe(504);
     expect(response.json()).toMatchObject({ error: { code: 'CHANGE_UNCONFIRMED' } });
+    // Support can still see what the customer asked for.
+    expect(logs.join('')).toContain(JSON.stringify({ controls: NEW_CONTROLS }));
   });
 
   it.each([

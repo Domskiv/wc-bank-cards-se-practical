@@ -31,7 +31,7 @@ To see failures on demand, set `CMS_TIMEOUT_RATE=1` (the CMS never answers) or `
 
 ### API
 
-Every request needs `x-customer-id`. Changes return `202` with `"state": "PENDING"`, or `200` with `"APPLIED"` if the card is already that way.
+Every request needs `x-customer-id`. Changes return `202` with `"state": "PENDING"`, or `200` with `"APPLIED"` if the card is already that way and nothing is pending.
 
 | Request                    | Result                                                                                   |
 | -------------------------- | ---------------------------------------------------------------------------------------- |
@@ -51,14 +51,17 @@ Every request needs `x-customer-id`. Changes return `202` with `"state": "PENDIN
 
 Errors look like `{ "error": { "code", "message", "requestId" } }`:
 
-| Status | Code                 | Meaning                                                            |
-| ------ | -------------------- | ------------------------------------------------------------------ |
-| 400    | `INVALID_REQUEST`    | Bad input. `details` names each field. Nothing changed             |
-| 401    | `NOT_SIGNED_IN`      | No customer ID                                                     |
-| 404    | `CARD_NOT_FOUND`     | No such card, or it belongs to someone else                        |
-| 409    | `CARD_BLOCKED`       | The bank blocked the card, so the customer cannot change it        |
-| 503    | `CARD_UNAVAILABLE`   | The CMS did not answer, so no status is shown                      |
-| 504    | `CHANGE_UNCONFIRMED` | The CMS did not answer, so the change may or may not have happened |
+| Status        | Code                 | Meaning                                                                      |
+| ------------- | -------------------- | ---------------------------------------------------------------------------- |
+| 400           | `INVALID_REQUEST`    | Bad input. Nothing changed. `details` names each wrong field in the controls |
+| 401           | `NOT_SIGNED_IN`      | No customer ID                                                               |
+| 404           | `CARD_NOT_FOUND`     | No such card, or it belongs to someone else                                  |
+| 409           | `CARD_BLOCKED`       | The bank blocked the card, so the customer cannot change it                  |
+| 404           | `NOT_FOUND`          | No such address                                                              |
+| 413, 414, 415 | `INVALID_REQUEST`    | Body or address too long, or body is not JSON                                |
+| 500           | `INTERNAL_ERROR`     | A bug on our side                                                            |
+| 503           | `CARD_UNAVAILABLE`   | The CMS did not answer, so no status is shown                                |
+| 504           | `CHANGE_UNCONFIRMED` | The CMS did not answer, so the change may or may not have happened           |
 
 ## 2. Key decisions and trade-offs
 
@@ -84,7 +87,7 @@ Next, in this order:
 
 1. A real CMS client, with contract tests against SIT.
 2. Ordering that works across several instances, using a shared lock or CMS version numbers.
-3. A permanent audit trail of who changed what. Today it is only a log line.
+3. A permanent audit trail of who changed what. Today the request and its outcome are only log lines.
 4. Rate limiting, and a circuit breaker so a CMS outage fails fast.
 5. Metrics and alerts for CMS timeouts, unconfirmed changes and time spent pending.
 6. A push notification when a change is applied, or never is.
@@ -113,10 +116,11 @@ For the Tech Lead:
 
 **What it generated:** the plan, code, tests and first draft of this README, from the exam brief. I approved the stack, scope and assumptions before any code was written.
 
-**How the output was checked:**
+**How the AI's output was checked, using the AI:**
 
 - Tests were written before the code for each feature and seen to fail first.
-- 12 important behaviors were broken on purpose, one at a time, such as removing the ownership check or the ordering of changes. The tests caught all 12.
+- 16 important behaviors were broken on purpose, one at a time, such as removing the ownership check or the ordering of changes. The tests caught all 16.
+- Two separate AI reviews of the finished code, one of them without access to the build conversation, found that some HTTP clients could not lock a card, and that the test for leaked CMS references did not cover changes. Both were fixed, starting with a failing test.
 - The running service was called over HTTP with a normal CMS, one that never answers, and the default settings.
 
 **Example:** the newest TypeScript is 7.1, but the lint plugin supports only versions below 6.1. Checking the published version ranges before installing caught this, so TypeScript is pinned to 6.0 and type-aware linting works.

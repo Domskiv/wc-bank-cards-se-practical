@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import type { CardService } from '../service/card-service.ts';
 import { registerCardRoutes } from './card-routes.ts';
-import { NotSignedInError, registerErrorHandling } from './errors.ts';
+import { NotSignedInError, registerErrorHandling, sendUnreadable } from './errors.ts';
 
 declare module 'fastify' {
   interface FastifyRequest {
@@ -16,7 +16,15 @@ export function buildApp(
   service: CardService,
   logger: NonNullable<FastifyServerOptions['logger']>,
 ): FastifyInstance {
-  const app = Fastify({ logger, bodyLimit: 10_000, genReqId: () => randomUUID() });
+  const app = Fastify({
+    logger,
+    bodyLimit: 10_000,
+    genReqId: () => randomUUID(),
+    // Without this, unusable addresses get Fastify's own error format, which repeats the address.
+    frameworkErrors: (error, request, reply) => {
+      void sendUnreadable(error.statusCode ?? 400, request, reply);
+    },
+  });
   registerErrorHandling(app);
 
   app.decorateRequest('customerId', '');

@@ -60,15 +60,37 @@ describe('access', () => {
     expect(response.statusCode).toBe(401);
   });
 
-  it('keeps the CMS reference out of responses and logs, on success and failure', async () => {
-    const { request, faults, logs } = createTestApp();
-    const ok = await request({ url: '/cards/card-1' });
-    faults.push('REQUEST_LOST', 'REQUEST_LOST');
-    const failed = await request({ url: '/cards/card-1' });
+  it.each(['/cards/%zz', `/cards/${'a'.repeat(300)}`])(
+    'answers an unusable address in the normal error format',
+    async (url) => {
+      const { request } = createTestApp();
+      const response = await request({ url });
+      expect(response.statusCode).toBeGreaterThanOrEqual(400);
+      expect(response.statusCode).toBeLessThan(500);
+      expect(response.json()).toMatchObject({ error: { code: 'INVALID_REQUEST' } });
+      expect(response.body).not.toContain(url);
+    },
+  );
 
-    expect(failed.statusCode).toBe(503);
-    expect(ok.body + failed.body).not.toContain('CMS-SECRET');
-    expect(logs.join('')).toContain('CARD_UNAVAILABLE');
-    expect(logs.join('')).not.toContain('CMS-SECRET');
-  });
+  const change = { method: 'POST', url: '/cards/card-1/lock' } as const;
+  const controls = { method: 'PUT', url: '/cards/card-1/controls', payload: CONTROLS } as const;
+
+  it.each([
+    ['view', { url: '/cards/card-1' }, 200, 503],
+    ['lock', change, 202, 504],
+    ['controls', controls, 200, 504],
+  ])(
+    'keeps the CMS reference out of responses and logs for %s, on success and failure',
+    async (_name, options, okStatus, failedStatus) => {
+      const { request, faults, logs } = createTestApp();
+      const ok = await request(options);
+      faults.push('REQUEST_LOST', 'REQUEST_LOST');
+      const failed = await request(options);
+
+      expect([ok.statusCode, failed.statusCode]).toEqual([okStatus, failedStatus]);
+      expect(ok.body + failed.body + logs.join('')).not.toContain('CMS-SECRET');
+      // Proves the failure was logged, so the check above was not made on an empty log.
+      expect(logs.join('')).toContain('CMS did not answer');
+    },
+  );
 });
