@@ -125,7 +125,15 @@ For the Tech Lead:
 
 **Example:** the newest TypeScript is 7.1, but the lint plugin supports only versions below 6.1. Checking the published version ranges before installing caught this, so TypeScript is pinned to 6.0 and type-aware linting works.
 
-**What I changed, rejected or verified myself:** TODO
+**What I verified myself:** I ran seven scenarios by hand, using a local page that Claude Code built around this code (not in this repository). It let me choose which CMS replies get lost, and it shortened the 60-second wait.
+
+- **Viewing:** the backend asks the CMS every time. It does not fall back to an earlier status, because that may not be true anymore.
+- **Locking:** a payment still went through while the lock was pending, and was declined once it applied. Accepted and locked are two different things.
+- **Spending controls:** they took effect only after the CMS applied them. A limit with centavos was rejected by our own check, so nothing changed.
+- **One lost reply:** the backend waited 4 seconds, retried and recovered. The retry says "lock" again, so it cannot open the card.
+- **Total silence:** I got "may or may not have gone through", then viewed the card to find the real outcome. It is unknown, so it cannot be called failed.
+- **Unlock, then a quick lock:** one running copy kept the order. Two running copies left the card open, which is the limit described in section 2.
+- **Requests that should be refused:** a stranger's card, a missing card, no customer ID, a bank-blocked card and an invalid limit were all refused. A stranger's card gets the same reply as a missing one, because "not yours" would reveal that the card exists.
 
 ## 6. How I would operate on this squad
 
