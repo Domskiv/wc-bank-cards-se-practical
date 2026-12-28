@@ -25,6 +25,15 @@ const CARD_ERRORS: Record<CardErrorCode, { status: number; message: string }> = 
     status: 503,
     message: "We can't show your card's status right now. Please try again in a moment.",
   },
+  CARD_BLOCKED: {
+    status: 409,
+    message: 'The bank has blocked this card, so it can only be changed by contacting us.',
+  },
+  CHANGE_UNCONFIRMED: {
+    status: 504,
+    message:
+      "We couldn't confirm your change. It may or may not have gone through, so please check your card before relying on it.",
+  },
 };
 
 export function registerErrorHandling(app: FastifyInstance): void {

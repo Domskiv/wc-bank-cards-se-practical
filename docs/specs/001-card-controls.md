@@ -50,7 +50,7 @@ Decisions:
 
 - [x] 1. CMS stub, timeout and retry (AC4, AC11)
 - [x] 2. View card with ownership (AC1, AC5, AC8, AC9)
-- [ ] 3. Lock and unlock (AC2, AC6, AC7, AC10)
+- [x] 3. Lock and unlock (AC2, AC6, AC7, AC10)
 - [ ] 4. Spending controls (AC3)
 - [ ] 5. README, and a check of the running service against the brief
 

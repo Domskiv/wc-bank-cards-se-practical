@@ -1,15 +1,36 @@
-import type { CardSnapshot } from '../domain/card.ts';
+import type { CardSnapshot, ChangeState, CustomerCardStatus } from '../domain/card.ts';
 import type { CardDirectory, CardOwnership } from './card-directory.ts';
-import type { CmsClient } from './cms-client.ts';
+import { CmsCardBlockedError, type CmsClient } from './cms-client.ts';
 import { CardError } from './errors.ts';
+import { createKeyedQueue } from './keyed-queue.ts';
 
 export type CardService = ReturnType<typeof createCardService>;
 
 export function createCardService(directory: CardDirectory, cms: CmsClient) {
+  const inOrder = createKeyedQueue();
+
   async function findCard(customerId: string, cardId: string): Promise<CardOwnership> {
     const card = await directory.findOwned(customerId, cardId);
     if (!card) throw new CardError('CARD_NOT_FOUND');
     return card;
+  }
+
+  async function changeCard(
+    customerId: string,
+    cardId: string,
+    send: (cmsRef: string) => Promise<ChangeState>,
+  ): Promise<ChangeState> {
+    const { cmsRef } = await findCard(customerId, cardId);
+    // In order, because a late retry of an unlock must never undo a lock made after it.
+    return inOrder(cardId, async () => {
+      try {
+        return await send(cmsRef);
+      } catch (cause) {
+        if (cause instanceof CmsCardBlockedError) throw new CardError('CARD_BLOCKED', cause);
+        // Any other failure leaves the outcome unknown, so it must not be reported as "failed".
+        throw new CardError('CHANGE_UNCONFIRMED', cause);
+      }
+    });
   }
 
   return {
@@ -21,6 +42,10 @@ export function createCardService(directory: CardDirectory, cms: CmsClient) {
         // No fallback to an earlier status: it may no longer be true.
         throw new CardError('CARD_UNAVAILABLE', cause);
       }
+    },
+
+    setStatus(customerId: string, cardId: string, status: CustomerCardStatus) {
+      return changeCard(customerId, cardId, (cmsRef) => cms.setStatus(cmsRef, status));
     },
   };
 }
