@@ -69,10 +69,10 @@ Errors look like `{ "error": { "code", "message", "requestId" } }`:
 
 1. **Slow CMS: wait 4 seconds, then retry once.** Normal calls take 1-3 seconds. One retry cuts unanswered calls from about 1 in 10 to about 1 in 100. _Trade-off:_ the worst case is about 8.5 seconds, or longer if another change to the same card is ahead of it.
 2. **Retrying a change is safe** because each call sends the final state ("set to LOCKED"), not a toggle.
-3. **A timed-out change is "unconfirmed", never "failed".** The CMS may have accepted it and lost only the answer. The stub simulates both cases. Viewing the card shows what really happened.
+3. **A timed-out change is "unconfirmed", never "failed".** The CMS may have accepted it and lost only the answer. The stub simulates both cases. Viewing the card shows what the CMS has now.
 4. **Pending is not done.** A card with a pending lock still shows `ACTIVE`, because it can still be used. _Trade-off:_ less reassuring, but true.
 5. **No cached status.** If the CMS cannot be read, the customer gets an error, not an old answer. _Trade-off:_ about 1 in 100 views fails.
-6. **Changes to one card run in order.** Otherwise a late retry of an unlock could undo a newer lock. _Trade-off:_ this works within one running instance only.
+6. **Changes to one card run in order.** Otherwise a late retry of an unlock could undo a newer lock. _Trade-off:_ this works within one running instance only, and it assumes the CMS never carries out a request after we stopped waiting for it. If it can, a very late unlock could still undo a newer lock, and only version numbers in the CMS would prevent that. The stub does not simulate this, so it is my first question for the Tech Lead.
 7. **Another customer's card looks like a missing card**, so nobody can find out which card IDs exist. Ownership is checked before the CMS is called.
 8. **Card data.** No card number, expiry or CVV exists in this service. The CMS reference never reaches responses or logs, and a test checks that.
 9. **API shape.** I kept the suggested endpoints, and added `pendingChanges` to the view so the app can show both facts.
@@ -128,7 +128,7 @@ For the Tech Lead:
 **What I verified myself:** I ran seven scenarios by hand, using a local page that Claude Code built around this code (not in this repository). It let me choose which CMS replies get lost, and it shortened the 60-second wait.
 
 - **Viewing:** the backend asks the CMS every time. It does not fall back to an earlier status, because that may not be true anymore.
-- **Locking:** a payment still went through while the lock was pending, and was declined once it applied. Accepted and locked are two different things.
+- **Locking:** the page has a pretend shop that follows the status in the CMS. A payment still went through while the lock was pending, and was declined once it applied. Accepted and locked are two different things.
 - **Spending controls:** they took effect only after the CMS applied them. A limit with centavos was rejected by our own check, so nothing changed.
 - **One lost reply:** the backend waited 4 seconds, retried and recovered. The retry says "lock" again, so it cannot open the card.
 - **Total silence:** I got "may or may not have gone through", then viewed the card to find the real outcome. It is unknown, so it cannot be called failed.
@@ -143,4 +143,4 @@ For the Tech Lead:
 
 **Working with the Quality Engineers.** I talk to them before I write code, not only when a feature is ready, because they know the app well. We agree on what "done" means and on the failure cases, such as a timeout or a second tap while a change is pending. I would share a CMS stub like this one, so they can force those failures without waiting for the shared SIT environment or for test cards, which take 3-5 working days. I automate the checks we agree on, and explain any behavior that is unclear.
 
-**If the Product Owner wants the status to always update instantly.** I would say no to showing "Locked" instantly, and explain why: until the CMS applies the lock, the card can still be used. When I tested this, a payment went through while the lock was pending. What we can do is respond as soon as the customer taps, with "Locking your card", refresh the status until the CMS confirms it, and send a notification when it is done. I would also ask the bank whether the CMS vendor can apply locks faster, because that is the real fix.
+**If the Product Owner wants the status to always update instantly.** I would say no to showing "Locked" instantly, and explain why: until the CMS applies the lock, the card can still be used. When I tested this with a pretend payment, it went through while the lock was pending. What we can do is respond as soon as the customer taps, with "Locking your card", refresh the status until the CMS confirms it, and send a notification when it is done. I would also ask the bank whether the CMS vendor can apply locks faster, because that is the real fix.

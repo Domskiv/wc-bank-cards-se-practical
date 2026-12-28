@@ -26,7 +26,8 @@ export function createCardService(directory: CardDirectory, cms: CmsClient) {
     send: (cmsRef: string) => Promise<ChangeState>,
   ): Promise<ChangeState> {
     const { cmsRef } = await findCard(customerId, cardId);
-    // In order, because a late retry of an unlock must never undo a lock made after it.
+    // In order, because a late retry of an unlock must never undo a lock made after it. This cannot
+    // stop a CMS that carries out a request after our timeout; that needs version numbers in the CMS.
     return inOrder(cardId, async () => {
       try {
         return await send(cmsRef);
