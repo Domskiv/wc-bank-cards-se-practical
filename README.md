@@ -25,6 +25,8 @@ curl -X PUT -H "x-customer-id: cust-001" -H "content-type: application/json" \
   http://127.0.0.1:3000/cards/card-001/controls
 ```
 
+**Postman:** with the service running, click **Import** and paste any `curl` command above. It fills in the method, URL, headers and body. Use the desktop app, because the web version needs Postman's desktop agent to reach `127.0.0.1`. If a controls change returns `409 CONTROLS_CHANGED`, view the card and copy its latest controls into `basedOn`.
+
 `cust-001` owns `card-001` (active) and `card-002` (blocked by the bank). `cust-002` owns `card-003`. To see failures, set `CMS_TIMEOUT_RATE=1` (the CMS never answers). See `.env.example`.
 
 | Request                    | Result                                                                                       |
